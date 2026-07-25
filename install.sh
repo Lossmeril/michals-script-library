@@ -28,7 +28,8 @@ echo
 echo "Checking optional system dependencies..."
 
 if ! command -v ffmpeg &> /dev/null; then
-  echo "  - ffmpeg not found (required by flac2aiff). Install with: brew install ffmpeg"
+  echo "  - ffmpeg not found (required by flac2aiff). Install with: brew install ffmpeg (macOS),"
+  echo "    apt install ffmpeg (Linux), or see https://ffmpeg.org/download.html (Windows)"
 else
   echo "  - ffmpeg: OK"
 fi

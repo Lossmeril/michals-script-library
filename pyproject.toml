@@ -15,12 +15,12 @@ dependencies = [
 ]
 
 [project.scripts]
+flac2aiff = "scriptlib.flac2aiff:main"
 daz-normalize = "scriptlib.daz_normalize:main"
 sfera-resize = "scriptlib.sfera_resize:main"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
-script-files = ["bin/flac2aiff"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

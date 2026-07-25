@@ -1,4 +1,4 @@
-# michals-script-library
+# Michal's Script Library
 
 Personal collection of day-to-day command-line scripts, packaged so they can be
 installed on any machine and run as normal commands.
@@ -7,7 +7,7 @@ installed on any machine and run as normal commands.
 
 | Command | Source | What it does |
 |---|---|---|
-| `flac2aiff` | [`bin/flac2aiff`](bin/flac2aiff) | Recursively converts `.flac` files to Apple-friendly `.aif`, preserving metadata. |
+| `flac2aiff` | [`src/scriptlib/flac2aiff.py`](src/scriptlib/flac2aiff.py) | Recursively converts `.flac` files to Apple-friendly `.aif`, preserving metadata. |
 | `daz-normalize` | [`src/scriptlib/daz_normalize.py`](src/scriptlib/daz_normalize.py) | Extracts DAZ Studio content archives (`.zip`/`.rar`/`.7z`), finds the DAZ content root, and normalizes/re-zips it (or merges it into a single `Content` folder) for easy install. |
 | `sfera-resize` | [`src/scriptlib/sfera_resize.py`](src/scriptlib/sfera_resize.py) | Resizes `.png` picture elements into high/medium/low variants for the work element loader API. |
 
@@ -30,13 +30,14 @@ directly (no PATH commands), use:
 
 ```bash
 pip install -r requirements.txt
+python3 src/scriptlib/flac2aiff.py <root_folder>
 python3 src/scriptlib/daz_normalize.py <input_dir> <output_dir>
 python3 src/scriptlib/sfera_resize.py <folder>
 ```
 
 ### System dependencies
 
-- **`flac2aiff`** needs [`ffmpeg`](https://ffmpeg.org/): `brew install ffmpeg`
+- **`flac2aiff`** needs [`ffmpeg`](https://ffmpeg.org/) on your `PATH`: `brew install ffmpeg` (macOS), `apt install ffmpeg` (Linux), or the installer from ffmpeg.org (Windows)
 - **`daz-normalize`** needs `unar` or `unrar` on your `PATH` to handle `.rar` archives: `brew install unar`
 
 `install.sh` checks for both and tells you what's missing.
@@ -63,9 +64,7 @@ pip install -e .
 
 ## Adding a new script
 
-1. Python CLI tools go in `src/scriptlib/<name>.py` with a `main()` entry point;
-   register it under `[project.scripts]` in `pyproject.toml`.
-2. Shell scripts go in `bin/<name>` (executable, no extension) and get listed
-   under `script-files` in `pyproject.toml`.
+1. Add `src/scriptlib/<name>.py` with a `main()` entry point.
+2. Register it under `[project.scripts]` in `pyproject.toml`.
 3. Add any new dependencies to both `pyproject.toml` and `requirements.txt`.
 4. Re-run `./install.sh` to pick up the new command.
