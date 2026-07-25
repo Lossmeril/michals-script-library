@@ -151,37 +151,60 @@ def process_archive(archive_path: Path, output_dir: Path, include_promos: bool, 
 # -------------------------
 def main():
     parser = argparse.ArgumentParser(
-        description="Normalize DAZ Studio asset archives into a consistent folder structure."
+        prog="daz-normalize",
+        description=(
+            "Normalize DAZ Studio asset archives (.zip/.rar/.7z, including nested\n"
+            "archives-within-archives) into a consistent folder structure. For each\n"
+            "archive in INPUT_DIR, extracts it, locates the DAZ content root (a folder\n"
+            f"directly containing one of: {', '.join(DAZ_FOLDERS)}),\n"
+            "and copies that content into OUTPUT_DIR."
+        ),
+        epilog=(
+            "Default behavior: each archive becomes its own\n"
+            "OUTPUT_DIR/<archive-name>_normalized.zip, ready to unzip straight into a\n"
+            "DAZ content library. Promo images/docs/PDFs are stripped out by default.\n\n"
+            "Examples:\n"
+            "  # Produce one normalized .zip per input archive\n"
+            "  daz-normalize ~/Downloads/DAZ-archives ~/Downloads/DAZ-normalized\n\n"
+            "  # Merge everything straight into a single ready-to-use Content/ folder\n"
+            "  daz-normalize ~/Downloads/DAZ-archives ~/DAZ3D/MyLibrary --merge-into-content\n\n"
+            "  # Also delete each source archive once it's been normalized\n"
+            "  daz-normalize ~/Downloads/DAZ-archives ~/Downloads/DAZ-normalized --save-space"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "input_dir",
         type=Path,
-        help="Path to the directory containing .zip/.rar archives"
+        help="Directory containing the .zip/.rar/.7z archives to normalize (not searched recursively)"
     )
     parser.add_argument(
         "output_dir",
         type=Path,
-        help="Path to the directory where normalized archives will be saved or merged"
+        help="Directory to write normalized output into; created if it doesn't exist"
     )
     parser.add_argument(
         "--include-promos",
         action="store_true",
-        help="Include promo images, PDFs, and documentation instead of skipping them"
+        help=f"Keep promo/doc files ({', '.join(sorted(PROMO_EXTS))}) instead of stripping them out"
     )
     parser.add_argument(
         "--keep-temp",
         action="store_true",
-        help="Keep temporary extraction folders (for debugging)"
+        help="Don't delete the temporary extraction folder after processing each archive (for debugging)"
     )
     parser.add_argument(
         "--merge-into-content",
         action="store_true",
-        help="Merge all normalized content into one 'Content' folder suitable for direct DAZ installation"
+        help=(
+            "Merge every archive's content into one shared OUTPUT_DIR/Content folder "
+            "(instead of one normalized .zip per archive) for direct DAZ installation"
+        )
     )
     parser.add_argument(
         "--save-space",
         action="store_true",
-        help="Delete the source archive after successful normalization"
+        help="Delete each source archive from INPUT_DIR after it's been successfully normalized"
     )
 
     args = parser.parse_args()

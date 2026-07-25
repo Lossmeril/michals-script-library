@@ -50,9 +50,33 @@ def process_folder(folder_path, delete_originals=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Create high, medium, and low variants of PNG images.")
-    parser.add_argument("folder", help="Path to folder containing .png images")
-    parser.add_argument("--delete", action="store_true", help="Delete original .png files after conversion")
+    parser = argparse.ArgumentParser(
+        prog="sfera-resize",
+        description=(
+            "Batch-resize .png picture elements in FOLDER into the three variants the\n"
+            "work element loader API expects: a high-res PNG, a medium PNG, and a\n"
+            "low-res JPEG."
+        ),
+        epilog=(
+            "For each <name>.png in FOLDER (skipping files already ending in\n"
+            "_high.png, _medium.png, or _low.jpg), creates:\n"
+            "  <name>_high.png    4500px wide, PNG\n"
+            "  <name>_medium.png   800px wide, PNG\n"
+            "  <name>_low.jpg       500px wide, JPEG quality 70\n"
+            "Aspect ratio is preserved; transparency is flattened to a white\n"
+            "background for the JPEG output. The folder is not searched recursively.\n\n"
+            "Examples:\n"
+            "  sfera-resize ./elements\n"
+            "  sfera-resize ./elements --delete   # remove the original .png after resizing"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("folder", help="Folder containing the source .png images (not searched recursively)")
+    parser.add_argument(
+        "--delete",
+        action="store_true",
+        help="Delete the original .png file after its 3 variants have been created",
+    )
     args = parser.parse_args()
 
     process_folder(args.folder, delete_originals=args.delete)

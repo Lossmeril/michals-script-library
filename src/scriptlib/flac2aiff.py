@@ -58,9 +58,28 @@ def convert_file(flac_path: Path, failed_log: Path):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Recursively convert .flac files to Apple-friendly .aif files, preserving metadata."
+        prog="flac2aiff",
+        description=(
+            "Recursively find .flac files under ROOT_FOLDER and convert each one to a\n"
+            ".aif file (16-bit PCM, metadata preserved) that iPods/Apple software can play.\n"
+            "Requires ffmpeg to be installed and on your PATH."
+        ),
+        epilog=(
+            "Output: for each <dir>/<name>.flac found, writes <dir>/AIFF/<name>.aif.\n"
+            "Original .flac files are never modified or deleted. Files whose output\n"
+            "already exists are skipped. Failures (including unreadable/iCloud-\n"
+            "placeholder files) are logged to ~/flac2aiff_failures.txt, which is\n"
+            "cleared at the start of each run.\n\n"
+            "Example:\n"
+            "  flac2aiff ~/Music/Albums"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("root_folder", type=Path, help="Path to the folder to search for .flac files")
+    parser.add_argument(
+        "root_folder",
+        type=Path,
+        help="Folder to search recursively for .flac files",
+    )
     args = parser.parse_args()
 
     root_dir = args.root_folder.resolve()
