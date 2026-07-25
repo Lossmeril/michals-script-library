@@ -1,1 +1,71 @@
 # michals-script-library
+
+Personal collection of day-to-day command-line scripts, packaged so they can be
+installed on any machine and run as normal commands.
+
+## Tools
+
+| Command | Source | What it does |
+|---|---|---|
+| `flac2aiff` | [`bin/flac2aiff`](bin/flac2aiff) | Recursively converts `.flac` files to Apple-friendly `.aif`, preserving metadata. |
+| `daz-normalize` | [`src/scriptlib/daz_normalize.py`](src/scriptlib/daz_normalize.py) | Extracts DAZ Studio content archives (`.zip`/`.rar`/`.7z`), finds the DAZ content root, and normalizes/re-zips it (or merges it into a single `Content` folder) for easy install. |
+| `sfera-resize` | [`src/scriptlib/sfera_resize.py`](src/scriptlib/sfera_resize.py) | Resizes `.png` picture elements into high/medium/low variants for the work element loader API. |
+
+## Install
+
+Requires Python 3.9+.
+
+```bash
+git clone <this-repo-url>
+cd michals-script-library
+./install.sh
+```
+
+This installs `flac2aiff`, `daz-normalize`, and `sfera-resize` onto your `PATH`
+(via [pipx](https://pipx.pypa.io) if available, otherwise `pip install --user`).
+Run it again after pulling changes to pick up updates (`--force` reinstalls).
+
+If you'd rather just install the Python dependencies and call the scripts
+directly (no PATH commands), use:
+
+```bash
+pip install -r requirements.txt
+python3 src/scriptlib/daz_normalize.py <input_dir> <output_dir>
+python3 src/scriptlib/sfera_resize.py <folder>
+```
+
+### System dependencies
+
+- **`flac2aiff`** needs [`ffmpeg`](https://ffmpeg.org/): `brew install ffmpeg`
+- **`daz-normalize`** needs `unar` or `unrar` on your `PATH` to handle `.rar` archives: `brew install unar`
+
+`install.sh` checks for both and tells you what's missing.
+
+## Usage
+
+```bash
+flac2aiff /path/to/music/folder
+
+daz-normalize /path/to/archives /path/to/output [--merge-into-content] [--include-promos] [--save-space]
+
+sfera-resize /path/to/png/folder [--delete]
+```
+
+Run any command with `-h`/`--help` for the full list of options.
+
+## Development
+
+Editable install (changes to `src/scriptlib/*.py` take effect immediately):
+
+```bash
+pip install -e .
+```
+
+## Adding a new script
+
+1. Python CLI tools go in `src/scriptlib/<name>.py` with a `main()` entry point;
+   register it under `[project.scripts]` in `pyproject.toml`.
+2. Shell scripts go in `bin/<name>` (executable, no extension) and get listed
+   under `script-files` in `pyproject.toml`.
+3. Add any new dependencies to both `pyproject.toml` and `requirements.txt`.
+4. Re-run `./install.sh` to pick up the new command.

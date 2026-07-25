@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "michals-script-library"
+version = "0.1.0"
+description = "Michal's personal collection of day-to-day command-line scripts."
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "Pillow>=10.0",
+    "rarfile>=4.1",
+    "py7zr>=0.20",
+]
+
+[project.scripts]
+daz-normalize = "scriptlib.daz_normalize:main"
+sfera-resize = "scriptlib.sfera_resize:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+script-files = ["bin/flac2aiff"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
