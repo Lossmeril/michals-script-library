@@ -28,7 +28,7 @@ echo
 echo "Checking optional system dependencies..."
 
 if ! command -v ffmpeg &> /dev/null; then
-  echo "  - ffmpeg not found (required by flac2aiff). Install with: brew install ffmpeg (macOS),"
+  echo "  - ffmpeg not found (required by flac2aiff, avi2mp4). Install with: brew install ffmpeg (macOS),"
   echo "    apt install ffmpeg (Linux), or see https://ffmpeg.org/download.html (Windows)"
 else
   echo "  - ffmpeg: OK"
@@ -41,6 +41,6 @@ else
 fi
 
 echo
-echo "Done. Installed commands: flac2aiff, daz-normalize, sfera-resize"
+echo "Done. Installed commands: flac2aiff, avi2mp4, daz-normalize, sfera-resize"
 echo "If a command isn't found, make sure pipx's bin dir (or ~/.local/bin) is on your PATH,"
 echo "then restart your shell or run: pipx ensurepath"

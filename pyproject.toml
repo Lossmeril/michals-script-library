@@ -16,6 +16,7 @@ dependencies = [
 
 [project.scripts]
 flac2aiff = "scriptlib.flac2aiff:main"
+avi2mp4 = "scriptlib.avi2mp4:main"
 daz-normalize = "scriptlib.daz_normalize:main"
 sfera-resize = "scriptlib.sfera_resize:main"
 
