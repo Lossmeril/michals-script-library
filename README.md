@@ -8,7 +8,7 @@ installed on any machine and run as normal commands.
 | Command | Source | What it does |
 |---|---|---|
 | `flac2aiff` | [`src/scriptlib/flac2aiff.py`](src/scriptlib/flac2aiff.py) | Recursively converts `.flac` files to Apple-friendly `.aif`, preserving metadata. |
-| `avi2mp4` | [`src/scriptlib/avi2mp4.py`](src/scriptlib/avi2mp4.py) | Recursively transcodes `.avi` files to widely-supported `.mp4` (H.264/AAC), then zips and deletes the originals per folder. |
+| `avi2mp4` | [`src/scriptlib/avi2mp4.py`](src/scriptlib/avi2mp4.py) | Recursively transcodes `.avi` files to widely-supported `.mp4` (H.264/AAC), keeping metadata (or using the folder's YYYY-MM-DD date), then zips and deletes the originals per folder. |
 | `daz-normalize` | [`src/scriptlib/daz_normalize.py`](src/scriptlib/daz_normalize.py) | Extracts DAZ Studio content archives (`.zip`/`.rar`/`.7z`), finds the DAZ content root, and normalizes/re-zips it (or merges it into a single `Content` folder) for easy install. |
 | `sfera-resize` | [`src/scriptlib/sfera_resize.py`](src/scriptlib/sfera_resize.py) | Resizes `.png` picture elements into high/medium/low variants for the work element loader API. |
 
@@ -40,6 +40,7 @@ python3 src/scriptlib/sfera_resize.py <folder>
 ### System dependencies
 
 - **`flac2aiff`**, **`avi2mp4`** need [`ffmpeg`](https://ffmpeg.org/) on your `PATH`: `brew install ffmpeg` (macOS), `apt install ffmpeg` (Linux), or the installer from ffmpeg.org (Windows)
+- **`avi2mp4`** also needs [`exiftool`](https://exiftool.org/) to carry over recording dates and camera make/model: `brew install exiftool`
 - **`daz-normalize`** needs `unar` or `unrar` on your `PATH` to handle `.rar` archives: `brew install unar`
 
 `install.sh` checks for both and tells you what's missing.
@@ -50,6 +51,8 @@ python3 src/scriptlib/sfera_resize.py <folder>
 flac2aiff /path/to/music/folder
 
 avi2mp4 /path/to/video/folder
+avi2mp4 /path/to/video/folder --metadata-fix   # copy dates/tags from originals onto existing .mp4s
+avi2mp4 /path/to/video/folder --retry-error    # re-convert zipped originals with a missing/broken .mp4
 
 daz-normalize /path/to/archives /path/to/output [--merge-into-content] [--include-promos] [--save-space]
 
