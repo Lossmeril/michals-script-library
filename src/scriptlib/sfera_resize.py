@@ -1,52 +1,68 @@
-import os
+from __future__ import annotations
+
 import argparse
+from pathlib import Path
+
 from PIL import Image
 
+try:
+    from .ui import (Report, counter, dim, heading, interruptible, require_dir, say,
+                     say_ok)
+except ImportError:  # run directly as `python3 src/scriptlib/sfera_resize.py`
+    from ui import Report, counter, dim, heading, interruptible, require_dir, say, say_ok
 
-def resize_image(input_path, output_path, width, quality=None):
+# (suffix, width in px, JPEG quality or None for PNG)
+VARIANTS = [
+    ("_high.png", 4500, None),
+    ("_medium.png", 800, None),
+    ("_low.jpg", 500, 70),
+]
+VARIANT_SUFFIXES = tuple(s for s, _, _ in VARIANTS)
+
+
+def _has_alpha(img: Image.Image) -> bool:
+    return img.mode in ("RGBA", "LA", "PA") or (img.mode == "P" and "transparency" in img.info)
+
+
+def resize_image(input_path: Path, output_path: Path, width: int, quality: int | None = None):
     """Resize image to given width while maintaining aspect ratio."""
     with Image.open(input_path) as img:
-        ratio = width / img.width
-        new_height = int(img.height * ratio)
+        # 16-bit greyscale: scale to 8 bits, as a plain convert() clips nearly all to white.
+        if img.mode.startswith("I"):
+            img = img.convert("I").point(lambda v: v * (1 / 256)).convert("L")
+        # Palette/1-bit images would be resized with nearest-neighbour (jagged),
+        # and palette transparency would be lost, so work in RGB(A).
+        if img.mode not in ("RGB", "RGBA"):
+            img = img.convert("RGBA" if _has_alpha(img) else "RGB")
+        new_height = max(1, round(img.height * width / img.width))
         img = img.resize((width, new_height), Image.Resampling.LANCZOS)
 
-        # Handle different formats and compression
-        if output_path.lower().endswith((".jpg", ".jpeg")):
-            # Convert transparent images to white background
-            if img.mode in ("RGBA", "LA"):
+        if output_path.suffix.lower() in (".jpg", ".jpeg"):
+            if img.mode == "RGBA":  # JPEG has no transparency: flatten onto white
                 background = Image.new("RGB", img.size, (255, 255, 255))
                 background.paste(img, mask=img.getchannel("A"))
                 img = background
-            else:
-                img = img.convert("RGB")
-
             img.save(output_path, quality=quality or 85, optimize=True)
         else:
             img.save(output_path)
 
 
-def process_folder(folder_path, delete_originals=False):
-    """Process all .png images in the folder."""
-    for filename in os.listdir(folder_path):
-        if filename.lower().endswith(".png") and not filename.endswith(("_high.png", "_medium.png", "_low.jpg")):
-            filepath = os.path.join(folder_path, filename)
-            base_name = os.path.splitext(filename)[0]
-
-            high_path = os.path.join(folder_path, f"{base_name}_high.png")
-            medium_path = os.path.join(folder_path, f"{base_name}_medium.png")
-            low_path = os.path.join(folder_path, f"{base_name}_low.jpg")
-
-            print(f"Processing {filename}...")
-
-            resize_image(filepath, high_path, 4500)
-            resize_image(filepath, medium_path, 800)
-            resize_image(filepath, low_path, 500, quality=70)  # JPEG compression + white background
-
-            if delete_originals:
-                os.remove(filepath)
-                print(f"Deleted original: {filename}")
-
-    print("✅ Done!")
+def process_image(path: Path, report: Report, prefix: str, delete_original: bool) -> bool:
+    say(f"{prefix} Resizing {path.name} → {', '.join(path.stem + s for s in VARIANT_SUFFIXES)}")
+    try:
+        with Image.open(path) as img:
+            if img.width < VARIANTS[0][1]:
+                say(dim(f"    Note: {img.width}px wide, so {path.stem}_high.png is upscaled"))
+        for suffix, width, quality in VARIANTS:
+            resize_image(path, path.with_name(path.stem + suffix), width, quality)
+    except Exception as e:  # one bad image must not stop the whole batch
+        report.fail(path, "could not resize", f"{type(e).__name__}: {e}")
+        return False
+    say_ok(f"{prefix} ✔ {path.name}")
+    if delete_original:
+        path.unlink()
+        say(dim(f"    Deleted original: {path.name}"))
+    return True
 
 
 def main():
@@ -64,14 +80,17 @@ def main():
             "  <name>_medium.png   800px wide, PNG\n"
             "  <name>_low.jpg       500px wide, JPEG quality 70\n"
             "Aspect ratio is preserved; transparency is flattened to a white\n"
-            "background for the JPEG output. The folder is not searched recursively.\n\n"
+            "background for the JPEG output. The folder is not searched recursively.\n"
+            "Errors are highlighted in red and listed again at the end; details go to\n"
+            "~/sfera-resize_failures.txt (cleared at the start of each run).\n\n"
             "Examples:\n"
             "  sfera-resize ./elements\n"
             "  sfera-resize ./elements --delete   # remove the original .png after resizing"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("folder", help="Folder containing the source .png images (not searched recursively)")
+    parser.add_argument("folder", type=Path,
+                        help="Folder containing the source .png images (not searched recursively)")
     parser.add_argument(
         "--delete",
         action="store_true",
@@ -79,7 +98,21 @@ def main():
     )
     args = parser.parse_args()
 
-    process_folder(args.folder, delete_originals=args.delete)
+    folder = require_dir(args.folder)
+    report = Report("sfera-resize", folder)
+    images = sorted(
+        p for p in folder.iterdir()
+        if p.is_file() and p.suffix.lower() == ".png" and not p.name.startswith("._")
+        and not p.name.lower().endswith(VARIANT_SUFFIXES)
+    )
+
+    done = 0
+    with interruptible("Finished images are kept; re-run to continue."):
+        heading(f"Resize: {len(images)} .png file(s)")
+        for i, path in enumerate(images, 1):
+            done += process_image(path, report, counter(i, len(images)), args.delete)
+
+    report.finish([("resized", done)])
 
 
 if __name__ == "__main__":

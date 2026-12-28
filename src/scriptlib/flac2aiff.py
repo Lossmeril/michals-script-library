@@ -1,59 +1,58 @@
+from __future__ import annotations
+
 import argparse
-import shutil
 import subprocess
 from pathlib import Path
 
+try:
+    from .ui import (Report, counter, dim, heading, interruptible, is_readable,
+                     require_dir, require_tools, say, say_ok)
+except ImportError:  # run directly as `python3 src/scriptlib/flac2aiff.py`
+    from ui import (Report, counter, dim, heading, interruptible, is_readable,
+                    require_dir, require_tools, say, say_ok)
 
-def convert_file(flac_path: Path, failed_log: Path):
-    """Convert one .flac file to .aif next to it (in an AIFF subfolder).
+OUT_DIR = "AIFF"
 
-    Returns True on success, False on failure, None if skipped (already converted).
-    """
-    outdir = flac_path.parent / "AIFF"
-    out_path = outdir / (flac_path.stem + ".aif")
-    outdir.mkdir(parents=True, exist_ok=True)
+
+def convert_file(flac_path: Path, report: Report, prefix: str) -> str:
+    """Convert one .flac to <dir>/AIFF/<name>.aif. Returns converted/skipped/failed."""
+    out_dir = flac_path.parent / OUT_DIR
+    out_path = out_dir / (flac_path.stem + ".aif")
 
     if out_path.exists():
-        print(f"Skipping (already exists): {out_path}")
-        return None
+        say(dim(f"{prefix} Skipping (already exists): {report.rel(out_path)}"))
+        return "skipped"
 
-    # Check the file is actually materialized on disk (catches iCloud placeholders).
-    try:
-        with open(flac_path, "rb"):
-            pass
-    except OSError:
-        print(f"SKIPPING (unreadable, possibly iCloud placeholder): {flac_path}")
-        with open(failed_log, "a") as log:
-            log.write(f"{flac_path}\n")
-        return False
+    if not is_readable(flac_path):
+        report.fail(flac_path, "unreadable (possibly an iCloud placeholder)")
+        return "failed"
 
-    print(f"Converting: {flac_path} -> {out_path}")
-
+    say(f"{prefix} Converting {report.rel(flac_path)} → {OUT_DIR}/{out_path.name}")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # Write to a hidden temp file first: an interrupted run must not leave a
+    # half-written .aif behind, which the next run would skip as "already exists".
+    tmp_path = out_dir / f".{out_path.stem}.flac2aiff-tmp.aif"
     result = subprocess.run(
         [
-            "ffmpeg",
+            "ffmpeg", "-hide_banner", "-nostdin",
             "-i", str(flac_path),
             "-c:a", "pcm_s16be",
             "-write_id3v2", "1",
             "-map_metadata", "0",
             "-id3v2_version", "3",
-            "-y", str(out_path),
+            "-f", "aiff", "-y", str(tmp_path),
         ],
         capture_output=True,
         text=True,
     )
+    if result.returncode != 0:
+        tmp_path.unlink(missing_ok=True)
+        report.fail(flac_path, "conversion failed", result.stderr)
+        return "failed"
 
-    with open(failed_log, "a") as log:
-        log.write(result.stderr)
-
-    if result.returncode == 0:
-        return True
-
-    print(f"FAILED: {flac_path}")
-    with open(failed_log, "a") as log:
-        log.write(f"{flac_path}\n")
-    out_path.unlink(missing_ok=True)
-    return False
+    tmp_path.replace(out_path)
+    say_ok(f"{prefix} ✔ {out_path.name}")
+    return "converted"
 
 
 def main():
@@ -61,49 +60,40 @@ def main():
         prog="flac2aiff",
         description=(
             "Recursively find .flac files under ROOT_FOLDER and convert each one to a\n"
-            ".aif file (16-bit PCM, metadata preserved) that iPods/Apple software can play.\n"
-            "Requires ffmpeg to be installed and on your PATH."
+            ".aif file (16-bit PCM, metadata and cover art preserved) that iPods/Apple\n"
+            "software can play.\n"
+            "Requires ffmpeg on your PATH."
         ),
         epilog=(
             "Output: for each <dir>/<name>.flac found, writes <dir>/AIFF/<name>.aif.\n"
             "Original .flac files are never modified or deleted. Files whose output\n"
-            "already exists are skipped. Failures (including unreadable/iCloud-\n"
-            "placeholder files) are logged to ~/flac2aiff_failures.txt, which is\n"
-            "cleared at the start of each run.\n\n"
+            "already exists are skipped, so an interrupted run can simply be re-run\n"
+            "(conversions go to a hidden temp file first, so no half-written .aif is\n"
+            "ever left behind). Errors are highlighted in red and listed again at the\n"
+            "end; full ffmpeg output for each failure goes to ~/flac2aiff_failures.txt\n"
+            "(cleared at the start of each run).\n\n"
             "Example:\n"
             "  flac2aiff ~/Music/Albums"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument(
-        "root_folder",
-        type=Path,
-        help="Folder to search recursively for .flac files",
-    )
+    parser.add_argument("root_folder", type=Path, help="Folder to search recursively for .flac files")
     args = parser.parse_args()
 
-    root_dir = args.root_folder.resolve()
-    failed_log = Path.home() / "flac2aiff_failures.txt"
-    failed_log.write_text("")
+    root = require_dir(args.root_folder)
+    require_tools("ffmpeg")
+    report = Report("flac2aiff", root)
 
-    if not shutil.which("ffmpeg"):
-        print("Error: ffmpeg is not installed or not in PATH.")
-        print("Install it with: brew install ffmpeg (macOS) or see https://ffmpeg.org/download.html")
-        raise SystemExit(1)
+    files = sorted(p for p in root.rglob("*")
+                   if p.suffix.lower() == ".flac" and not p.name.startswith("._") and p.is_file())
+    counts = {"converted": 0, "skipped": 0, "failed": 0}
 
-    count = 0
-    fail_count = 0
+    with interruptible("Finished files are kept; re-run to continue."):
+        heading(f"Convert: {len(files)} .flac file(s)")
+        for i, flac_path in enumerate(files, 1):
+            counts[convert_file(flac_path, report, counter(i, len(files)))] += 1
 
-    for flac_path in sorted(root_dir.rglob("*")):
-        if not flac_path.is_file() or flac_path.suffix.lower() != ".flac":
-            continue
-        outcome = convert_file(flac_path, failed_log)
-        if outcome is True:
-            count += 1
-        elif outcome is False:
-            fail_count += 1
-
-    print(f"Done. Converted {count}, failed {fail_count}. See {failed_log} for any failures.")
+    report.finish([("converted", counts["converted"]), ("skipped", counts["skipped"])])
 
 
 if __name__ == "__main__":

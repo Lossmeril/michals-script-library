@@ -6,7 +6,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 import zipfile
@@ -32,102 +31,12 @@ SKIP_KEYS = {"encoder", "major_brand", "minor_version", "compatible_brands"}
 DATE_KEYS = ("creation_time", "date", "datetimeoriginal", "icrd", "date_recorded")
 
 
-# --------------------------------------------------------------------------- #
-# Console output
-# --------------------------------------------------------------------------- #
-
-IS_TTY = sys.stdout.isatty()
-COLOR = IS_TTY and not os.environ.get("NO_COLOR")
-
-
-def _c(code: str, text: str) -> str:
-    return f"\033[{code}m{text}\033[0m" if COLOR else text
-
-
-def red(t): return _c("1;31", t)
-def yellow(t): return _c("33", t)
-def green(t): return _c("32", t)
-def dim(t): return _c("2", t)
-def bold(t): return _c("1", t)
-
-
-_progress_line_active = False
-
-
-def _clear_progress_line():
-    global _progress_line_active
-    if _progress_line_active:
-        sys.stdout.write("\r\033[K")
-        _progress_line_active = False
-
-
-def say(msg: str = ""):
-    _clear_progress_line()
-    print(msg, flush=True)
-
-
-def say_error(msg: str, detail: str = ""):
-    say(red(f"✖ ERROR: {msg}"))
-    if detail:
-        for line in detail.strip().splitlines()[-4:]:
-            say(red(f"    │ {line}"))
-
-
-def say_warn(msg: str):
-    say(yellow(f"⚠ {msg}"))
-
-
-def _fmt_secs(s: float) -> str:
-    s = max(0, int(s))
-    h, rem = divmod(s, 3600)
-    m, s = divmod(rem, 60)
-    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
-
-
-class ProgressBar:
-    """Single-line, in-place progress bar driven by ffmpeg's -progress output."""
-
-    def __init__(self, prefix: str, duration: float):
-        self.prefix = prefix
-        self.duration = duration
-        self.started = time.monotonic()
-        self.last_draw = 0.0
-
-    def update(self, position: float, speed: Optional[float]):
-        global _progress_line_active
-        if not IS_TTY:
-            return
-        now = time.monotonic()
-        if now - self.last_draw < 0.2:
-            return
-        self.last_draw = now
-
-        width = shutil.get_terminal_size((100, 20)).columns
-        if self.duration > 0:
-            frac = min(1.0, position / self.duration)
-            eta = ""
-            if speed and speed > 0:
-                eta = f"ETA {_fmt_secs((self.duration - position) / speed)}"
-            stats = (f" {frac * 100:5.1f}%  {_fmt_secs(position)}/{_fmt_secs(self.duration)}"
-                     f"  {speed or 0:.1f}x  {eta}")
-        else:
-            frac = None
-            stats = f" {_fmt_secs(position)}  {_fmt_secs(now - self.started)} elapsed"
-
-        bar_w = max(10, min(30, width - len(self.prefix) - len(stats) - 4))
-        if frac is None:
-            bar = "░" * bar_w
-        else:
-            filled = int(frac * bar_w)
-            bar = "█" * filled + "░" * (bar_w - filled)
-
-        prefix = self.prefix
-        room = width - len(stats) - bar_w - 4
-        if len(prefix) > room:
-            prefix = prefix[: max(0, room - 1)] + "…"
-        sys.stdout.write(f"\r\033[K{prefix} [{green(bar)}]{stats}")
-        sys.stdout.flush()
-        _progress_line_active = True
+try:
+    from .ui import (ProgressBar, Report, clear_status, counter, dim, green, heading, interruptible,
+                     is_readable, require_dir, require_tools, say, say_error, status, yellow)
+except ImportError:  # run directly as `python3 src/scriptlib/avi2mp4.py`
+    from ui import (ProgressBar, Report, clear_status, counter, dim, green, heading, interruptible,
+                    is_readable, require_dir, require_tools, say, say_error, status, yellow)
 
 
 # --------------------------------------------------------------------------- #
@@ -495,7 +404,7 @@ def run_ffmpeg(args: list[str], duration: float, prefix: str) -> tuple[bool, str
             raise
         err.seek(0)
         stderr = err.read()
-    _clear_progress_line()
+    clear_status()
     return proc.returncode == 0, stderr
 
 
@@ -535,28 +444,17 @@ def write_atomically(out_path: Path, args_before_output: list[str], duration: fl
 @dataclass
 class Run:
     root: Path
-    failed_log: Path
+    report: Report
     converted: int = 0
     retried: int = 0
     fixed: int = 0
-    failures: list = field(default_factory=list)
     touched: set = field(default_factory=set)  # .mp4s written this run
 
     def fail(self, path: Path, reason: str, stderr: str = ""):
-        tail = "\n".join(l for l in stderr.strip().splitlines() if l.strip())
-        say_error(f"{reason}: {path}", tail)
-        self.failures.append((path, reason))
-        with open(self.failed_log, "a") as log:
-            log.write(f"=== {reason}: {path}\n")
-            if stderr:
-                log.write(stderr.rstrip() + "\n")
-            log.write("\n")
+        self.report.fail(path, reason, stderr)
 
     def rel(self, p: Path) -> str:
-        try:
-            return str(p.relative_to(self.root))
-        except ValueError:
-            return str(p)
+        return self.report.rel(p)
 
 
 def transcode(run: Run, src: Path, out_path: Path, plan: MetadataPlan, info: dict,
@@ -581,16 +479,6 @@ def transcode(run: Run, src: Path, out_path: Path, plan: MetadataPlan, info: dic
     run.touched.add(out_path)
     say(green(f"{prefix} ✔ {out_path.name}"))
     return True
-
-
-def is_readable(path: Path) -> bool:
-    """Catches iCloud placeholders / dataless files."""
-    try:
-        with open(path, "rb") as f:
-            f.read(1)
-        return True
-    except OSError:
-        return False
 
 
 # --------------------------------------------------------------------------- #
@@ -632,20 +520,16 @@ def materialize(orig: Original, run: Run, prefix: str) -> Generator[Optional[Pat
         return
     with tempfile.TemporaryDirectory(prefix="avi2mp4-") as tmp:
         dest = Path(tmp) / orig.name
-        if IS_TTY:
-            sys.stdout.write(f"\r\033[K{prefix} Extracting {orig.name} from {ZIP_NAME}…")
-            sys.stdout.flush()
+        status(f"{prefix} Extracting {orig.name} from {ZIP_NAME}…")
         try:
             with zipfile.ZipFile(orig.zip_path) as zf, zf.open(orig.zinfo) as s, open(dest, "wb") as d:
                 shutil.copyfileobj(s, d, 1024 * 1024)
         except (zipfile.BadZipFile, OSError, RuntimeError) as e:
-            if IS_TTY:
-                sys.stdout.write("\r\033[K")
+            clear_status()
             run.fail(orig.zip_path, f"could not extract {orig.name}", str(e))
             yield None
             return
-        if IS_TTY:
-            sys.stdout.write("\r\033[K")
+        clear_status()
         mtime = time.mktime(orig.zinfo.date_time + (0, 0, -1))
         os.utime(dest, (mtime, mtime))
         yield dest
@@ -688,9 +572,9 @@ def pass_retry(run: Run, zip_folders: set[Path]):
                 if info is None or info["duration"] <= 0:
                     todo.append((orig, mp4, "unreadable"))
 
-    say(bold(f"\n== Retry errors: {len(todo)} zipped original(s) without a valid .mp4 =="))
+    heading(f"Retry errors: {len(todo)} zipped original(s) without a valid .mp4")
     for i, (orig, mp4, why) in enumerate(todo, 1):
-        prefix = f"[{i}/{len(todo)}]"
+        prefix = counter(i, len(todo))
         say(f"{prefix} {yellow(why)}: {run.rel(mp4)}")
         with materialize(orig, run, prefix) as src:
             if src is None:
@@ -726,23 +610,25 @@ def archive_and_delete(folder: Path, avi_paths: list[Path]):
 
 def pass_convert(run: Run, loose: dict[Path, list[Path]]):
     total = sum(len(v) for v in loose.values())
-    say(bold(f"\n== Convert: {total} loose .avi file(s) =="))
+    heading(f"Convert: {total} loose .avi file(s)")
     i = 0
     for folder in sorted(loose):
         to_archive = []
         for avi in loose[folder]:
             i += 1
-            prefix = f"[{i}/{total}]"
+            prefix = counter(i, total)
             out = avi.with_suffix(".mp4")
             if out.exists():
                 say(dim(f"{prefix} Skipping (already exists): {run.rel(out)}"))
                 to_archive.append(avi)
                 continue
             if not is_readable(avi):
+                say(f"{prefix} Checking {run.rel(avi)}")
                 run.fail(avi, "unreadable (possibly an iCloud placeholder)")
                 continue
             info = probe(avi)
             if info is None:
+                say(f"{prefix} Checking {run.rel(avi)}")
                 run.fail(avi, "unreadable by ffprobe")
                 continue
             plan = build_plan(avi, folder, info, avi.stat().st_mtime)
@@ -771,10 +657,10 @@ def pass_metadata_fix(run: Run, root: Path):
             if orig is not None:
                 todo.append((mp4, orig))
 
-    say(bold(f"\n== Metadata fix: {len(todo)} .mp4 file(s) with an original to compare against =="))
+    heading(f"Metadata fix: {len(todo)} .mp4 file(s) with an original to compare against")
     unchanged = 0
     for i, (mp4, orig) in enumerate(todo, 1):
-        prefix = f"[{i}/{len(todo)}]"
+        prefix = counter(i, len(todo))
         with materialize(orig, run, prefix) as src:
             if src is None:
                 continue
@@ -874,49 +760,24 @@ def main():
     )
     args = parser.parse_args()
 
-    root = args.root_folder.resolve()
-    if not root.is_dir():
-        say_error(f"not a folder: {root}")
-        raise SystemExit(1)
+    root = require_dir(args.root_folder)
+    require_tools("ffmpeg", "ffprobe", "exiftool")
+    run = Run(root=root, report=Report("avi2mp4", root))
 
-    hints = {"ffmpeg": "brew install ffmpeg (macOS) or see https://ffmpeg.org/download.html",
-             "ffprobe": "brew install ffmpeg (macOS) or see https://ffmpeg.org/download.html",
-             "exiftool": "brew install exiftool (macOS) or see https://exiftool.org"}
-    missing = [t for t in hints if not shutil.which(t)]
-    for tool in missing:
-        say_error(f"{tool} is not installed or not in PATH. Install it with: {hints[tool]}")
-    if missing:
-        raise SystemExit(1)
-
-    failed_log = Path.home() / "avi2mp4_failures.txt"
-    failed_log.write_text("")
-    run = Run(root=root, failed_log=failed_log)
-
-    try:
+    with interruptible("Finished files are kept; re-run to continue."):
         loose, _, zip_folders = scan(root)
         if args.retry_error:
             pass_retry(run, zip_folders)
         pass_convert(run, loose)
         if args.metadata_fix:
             pass_metadata_fix(run, root)
-    except KeyboardInterrupt:
-        say(yellow("\nInterrupted. Finished files are kept; re-run to continue."))
-        raise SystemExit(130)
 
-    say(bold("\n== Summary =="))
-    parts = [f"converted {run.converted}"]
+    counts = [("converted", run.converted)]
     if args.retry_error:
-        parts.append(f"retried {run.retried}")
+        counts.append(("retried", run.retried))
     if args.metadata_fix:
-        parts.append(f"metadata fixed {run.fixed}")
-    say(green("Done: " + ", ".join(parts) + "."))
-    if run.failures:
-        say(red(f"{len(run.failures)} error(s):"))
-        for path, reason in run.failures:
-            say(red(f"  ✖ {reason}: {path}"))
-        say(f"Full details (incl. ffmpeg output): {failed_log}")
-        raise SystemExit(1)
-    say(green("No errors."))
+        counts.append(("metadata fixed", run.fixed))
+    run.report.finish(counts)
 
 
 if __name__ == "__main__":

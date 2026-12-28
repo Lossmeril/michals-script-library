@@ -75,6 +75,13 @@ sfera-resize /path/to/png/folder [--delete]
 
 Run any command with `-h`/`--help` for the full list of options.
 
+All commands share the same output style (from `src/scriptlib/ui.py`): a `== Section ==`
+heading per phase, one numbered `[3/10]` line per item, green `✔` on success, red
+`✖ ERROR` with the relevant tool output, and a `== Summary ==` that lists every error
+again. Full error details go to `~/<command>_failures.txt` (cleared on each run). Exit
+code is `0` with no errors, `1` if anything failed, `130` on Ctrl-C. Set `NO_COLOR=1` to
+disable colors.
+
 ## Development
 
 Editable install (changes to `src/scriptlib/*.py` take effect immediately):
@@ -85,7 +92,9 @@ pip install -e .
 
 ## Adding a new script
 
-1. Add `src/scriptlib/<name>.py` with a `main()` entry point.
+1. Add `src/scriptlib/<name>.py` with a `main()` entry point. Use the helpers in
+   `ui.py` (`heading`, `counter`, `say_ok`, `Report`, `require_dir`, ...) so its output
+   matches the other commands.
 2. Register it under `[project.scripts]` in `pyproject.toml`.
 3. Add any new dependencies to both `pyproject.toml` and `requirements.txt`.
 4. Re-run `./install.sh` to pick up the new command.
