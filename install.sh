@@ -38,7 +38,7 @@ else
 fi
 
 if ! command -v exiftool &> /dev/null; then
-  echo "  - exiftool not found (required by avi2mp4 to carry over dates/camera info). Install with: brew install exiftool"
+  echo "  - exiftool not found (required by avi2mp4 and date-fix to read/write dates). Install with: brew install exiftool"
   echo "    (macOS) or see https://exiftool.org"
 else
   echo "  - exiftool: OK"
@@ -54,7 +54,7 @@ fi
 # copy from another Python (e.g. a pyenv or pip --user install) that shadows them.
 echo
 echo "Checking which copy of each command your shell will run..."
-for cmd in flac2aiff avi2mp4 daz-normalize sfera-resize; do
+for cmd in flac2aiff avi2mp4 date-fix daz-normalize sfera-resize; do
   found="$(command -v "$cmd" || true)"
   if [ -z "$found" ]; then
     echo "  - $cmd: NOT on PATH (see the PATH note below)"
@@ -74,7 +74,7 @@ for cmd in flac2aiff avi2mp4 daz-normalize sfera-resize; do
 done
 
 echo
-echo "Done. Installed commands: flac2aiff, avi2mp4, daz-normalize, sfera-resize"
+echo "Done. Installed commands: flac2aiff, avi2mp4, date-fix, daz-normalize, sfera-resize"
 if [ -n "${USER_BIN:-}" ]; then
   case ":$PATH:" in
     *":$USER_BIN:"*) ;;

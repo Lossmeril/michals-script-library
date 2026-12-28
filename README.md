@@ -9,6 +9,7 @@ installed on any machine and run as normal commands.
 |---|---|---|
 | `flac2aiff` | [`src/scriptlib/flac2aiff.py`](src/scriptlib/flac2aiff.py) | Recursively converts `.flac` files to Apple-friendly `.aif`, preserving metadata. |
 | `avi2mp4` | [`src/scriptlib/avi2mp4.py`](src/scriptlib/avi2mp4.py) | Recursively transcodes `.avi` files to widely-supported `.mp4` (H.264/AAC), keeping metadata (or using the folder's YYYY-MM-DD date), then zips and deletes the originals per folder. |
+| `date-fix` | [`src/scriptlib/date_fix.py`](src/scriptlib/date_fix.py) | Recursively checks photo/video dates against the file name or folder name (`(2019-04-06)`, `(2019-02)`, `(2019-06-17=22)`) and fixes wrong ones with `--fix`. |
 | `daz-normalize` | [`src/scriptlib/daz_normalize.py`](src/scriptlib/daz_normalize.py) | Extracts DAZ Studio content archives (`.zip`/`.rar`/`.7z`), finds the DAZ content root, and normalizes/re-zips it (or merges it into a single `Content` folder) for easy install. |
 | `sfera-resize` | [`src/scriptlib/sfera_resize.py`](src/scriptlib/sfera_resize.py) | Resizes `.png` picture elements into high/medium/low variants for the work element loader API. |
 
@@ -33,6 +34,7 @@ directly (no PATH commands), use:
 pip install -r requirements.txt
 python3 src/scriptlib/flac2aiff.py <root_folder>
 python3 src/scriptlib/avi2mp4.py <root_folder>
+python3 src/scriptlib/date_fix.py <root_folder>
 python3 src/scriptlib/daz_normalize.py <input_dir> <output_dir>
 python3 src/scriptlib/sfera_resize.py <folder>
 ```
@@ -41,6 +43,7 @@ python3 src/scriptlib/sfera_resize.py <folder>
 
 - **`flac2aiff`**, **`avi2mp4`** need [`ffmpeg`](https://ffmpeg.org/) on your `PATH`: `brew install ffmpeg` (macOS), `apt install ffmpeg` (Linux), or the installer from ffmpeg.org (Windows)
 - **`avi2mp4`** also needs [`exiftool`](https://exiftool.org/) to carry over recording dates and camera make/model: `brew install exiftool`
+- **`date-fix`** needs `exiftool` too
 - **`daz-normalize`** needs `unar` or `unrar` on your `PATH` to handle `.rar` archives: `brew install unar`
 
 `install.sh` checks for both and tells you what's missing.
@@ -53,6 +56,17 @@ flac2aiff /path/to/music/folder
 avi2mp4 /path/to/video/folder
 avi2mp4 /path/to/video/folder --metadata-fix   # copy dates/tags from originals onto existing .mp4s
 avi2mp4 /path/to/video/folder --retry-error    # re-convert zipped originals with a missing/broken .mp4
+
+date-fix /path/to/photos          # only report wrong dates
+date-fix /path/to/photos --fix    # correct them
+# If several files agree on a day the folder name doesn't allow, that folder is left unchanged and
+# listed. Rename it, or if the name is right:
+date-fix "/path/to/photos/(2016-05-25) - Trip" --trust-folder-names --fix
+date-fix /path/to/photos --ignore-scan-names   # date Skener_* files by folder, not by name
+date-fix /path/to/photos --mark-undated --fix  # also rename undated archive files to #nodate_<name>
+# Dates under [[Human Resources Archive]] are never changed, only listed for review if present.
+# With --mark-undated --fix you are asked if dates found only in metadata are valid; "no" renames the file.
+# To hide marked files in Immich, add the exclusion pattern **/#nodate_* to the external library.
 
 daz-normalize /path/to/archives /path/to/output [--merge-into-content] [--include-promos] [--save-space]
 
