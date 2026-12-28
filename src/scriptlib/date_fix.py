@@ -54,6 +54,9 @@ NODATE_PREFIX = "#nodate_"
 READ_TAGS = ("DateTimeOriginal", "CreationDate", "CreateDate", "DateCreated",
              "MediaCreateDate", "TrackCreateDate")
 XMP_TAGS = ("XMP-exif:DateTimeOriginal", "XMP-xmp:CreateDate", "XMP-photoshop:DateCreated")
+# Converted videos may carry a second copy of the date here. It is only kept in step with
+# the others, never trusted as a source.
+CONTENT_DATE = "ItemList:ContentCreateDate"
 EXIF_TAGS = ("ExifIFD:DateTimeOriginal", "ExifIFD:CreateDate", "IFD0:ModifyDate")
 
 
@@ -188,7 +191,7 @@ def read_tags(paths: list[Path]) -> dict[Path, dict]:
             status(f"Reading dates… {i}/{len(paths)}")
         result = subprocess.run(
             ["exiftool", "-j", "-a", "-G1", *EXIFTOOL_COMMON, *(f"-{t}" for t in READ_TAGS),
-             "-Error", "-@", "-"],
+             f"-{CONTENT_DATE}", "-Error", "-@", "-"],
             input="\n".join(map(str, paths[i:i + READ_BATCH])), capture_output=True,
             encoding="utf-8", errors="replace",
         )
@@ -374,7 +377,8 @@ def ask_metadata_dates(items: list[tuple[Path, datetime]], report: Report) -> di
 def write_args(path: Path, tags: dict, new: datetime) -> list[str]:
     ext = path.suffix.lower()
     if ext in QT_VIDEOS:
-        return [f"-{tag}={to_exif(new)}" for tag in MP4_DATE_TAGS]
+        extra = (CONTENT_DATE,) if CONTENT_DATE in tags else ()
+        return [f"-{tag}={to_exif(new)}" for tag in (*MP4_DATE_TAGS, *extra)]
     targets = XMP_TAGS if ext in XMP_PHOTOS else EXIF_TAGS + XMP_TAGS
     args = [f"-{tag}={new:%Y:%m:%d %H:%M:%S}" for tag in targets]
     if "IPTC:DateCreated" in tags:
